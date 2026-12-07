@@ -1,0 +1,21 @@
+# Keys for running the app on your own computer (npm run dev). Copy this file to .dev.vars and fill in
+# the ones you have. Everything is optional: a feature whose key is missing says it isn't set up.
+# .dev.vars is in .gitignore. Never commit it. For the live app, use `npx wrangler secret put NAME`.
+
+# Hotel search (Google Places API (New))
+GOOGLE_PLACES_API_KEY=
+
+# Cruise lookup and reading forwarded receipts (Claude, from console.anthropic.com)
+ANTHROPIC_API_KEY=
+
+# Flight lookup by flight number and daily schedule-change checks (OAG)
+OAG_API_KEY=
+
+# Weekly price-drop checks on cash bookings (SerpApi)
+SERPAPI_KEY=
+
+# Alert emails and inbox replies (Resend). Leave empty locally to just log emails instead.
+RESEND_API_KEY=
+
+# Optional read-only export of cruise trips for another app. Leave empty to keep it closed.
+EXPORT_TOKEN=

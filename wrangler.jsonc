@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // Your app's name in Cloudflare. Its address will be https://things-to-book.<your-subdomain>.workers.dev
+  "name": "things-to-book",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Optional: serve the app on your own domain (one that's on your Cloudflare account). See SETUP.md.
+  // "routes": [{ "pattern": "trips.example.com", "custom_domain": true }],
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    // Only API calls hit the Worker; everything else is served straight from static assets.
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "travelapp",
+      // From `npx wrangler d1 create travelapp` (SETUP.md step 4).
+      "database_id": "PASTE-YOUR-DATABASE-ID-HERE",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Daily at 11:00 UTC: flight schedule-change checks, price-drop checks, retrying stuck inbox emails.
+  "triggers": { "crons": ["0 11 * * *"] },
+  // Settings that aren't secret. Leave any you don't use empty. Keys go in secrets, never here (SETUP.md).
+  "vars": {
+    // Your app's address, for the links in alert emails, e.g. "https://things-to-book.alex.workers.dev".
+    "APP_URL": "",
+    // Sender for alert emails, on a domain you verified in Resend, e.g. "Things to Book <alerts@example.com>".
+    "MAIL_FROM": "",
+    // Email inbox (optional): the address receipts are forwarded to, e.g. "trips@example.com".
+    "INBOX_ADDRESS": "",
+    // Email inbox (optional): extra addresses allowed to forward, as "address=userId, ...".
+    // Every user's login email is always allowed.
+    "INBOX_SENDERS": ""
+  },
+  "observability": { "enabled": true }
+}

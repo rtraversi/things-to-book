@@ -1,0 +1,19 @@
+{
+  "name": "travelapp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply travelapp --local",
+    "db:migrate:remote": "wrangler d1 migrations apply travelapp --remote",
+    "add-user": "node scripts/add-user.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.157.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.14.0",
+    "postal-mime": "^4.2.1"
+  }
+}
