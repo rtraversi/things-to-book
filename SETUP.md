@@ -45,7 +45,7 @@ You should see a version number (20 or higher).
 **With Git:**
 
 ```
-git clone https://github.com/<owner>/things-to-book.git
+git clone https://github.com/rtraversi/things-to-book.git
 cd things-to-book
 ```
 
