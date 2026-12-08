@@ -2,9 +2,10 @@
 import { SHIPS_BY_LINE, CRUISE_LINES } from './cruise-data.js';
 import { makeReports } from './reports.js';
 import { makeInbox } from './inbox.js';
+import { BRAND, brandHeader, brandHero } from './brand.js';
 
 const app = document.getElementById('app');
-const state = { user: null, trips: null };
+const state = { user: null, trips: null, demo: false };
 
 const TYPE_LABEL = { cruise: 'Cruise', airfare: 'Airfare', hotel: 'Hotel', rental_car: 'Rental car' };
 const STATUS = {
@@ -103,6 +104,7 @@ async function api(path, { method = 'GET', body } = {}) {
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && path !== '/api/login') {
     state.user = null;
+    state.demo = !!data.demo;
     render();
   }
   if (!res.ok) throw new ApiError(res.status, data.error || `Request failed (${res.status})`);
@@ -152,12 +154,15 @@ function groupTrips(trips) {
 
 // ---------- login ----------
 function renderLogin(errorMsg = '') {
+  if (state.demo) return renderDemoLanding(errorMsg);
   app.replaceChildren(
     h(`
     <div class="login">
       <form class="login-card" novalidate>
-        <h1 class="login-banner"><img src="/img/header.webp" width="760" height="160" alt="Things to Book: itinerary &amp; booking tracker" /></h1>
-        <p class="sub">Sign in to see your trips</p>
+        <div class="login-mark">
+          ${brandHero()}
+          <p class="sub">Sign in to see your trips</p>
+        </div>
         ${errorMsg ? `<div class="error" role="alert">${esc(errorMsg)}</div>` : ''}
         <label class="field">
           <span>Email</span>
@@ -196,20 +201,90 @@ function renderLogin(errorMsg = '') {
   });
 }
 
+// ---------- demo (DEMO_MODE on the server: src/demo.js) ----------
+function renderDemoLanding(errorMsg = '') {
+  app.replaceChildren(
+    h(`
+    <div class="login">
+      <div class="login-card demo-card">
+        <div class="login-mark">
+          ${brandHero()}
+          <p class="sub">Demo with sample trips</p>
+        </div>
+        ${errorMsg ? `<div class="error" role="alert">${esc(errorMsg)}</div>` : ''}
+        <p class="demo-lead">Look around a working copy of the app, filled with made-up trips for Alex and Sam: a city trip with a schedule change, a cruise with a payment due, a ski weekend with a price drop, and more.</p>
+        <ul class="demo-points">
+          <li>No sign-up. Everyone shares one demo account.</li>
+          <li>Add, edit and book anything. Changes reset every night.</li>
+          <li>Lookups that need paid accounts give sample answers.</li>
+        </ul>
+        <button class="btn btn-primary btn-block" type="button" data-action="demo-start">Try the demo</button>
+      </div>
+    </div>`),
+  );
+  const btn = app.querySelector('[data-action="demo-start"]');
+  btn.focus();
+  btn.addEventListener('click', async () => {
+    btn.disabled = true;
+    btn.textContent = 'Opening…';
+    try {
+      const { user } = await api('/api/demo/start', { method: 'POST' });
+      state.user = user;
+      state.demo = true;
+      history.replaceState(null, '', '#/trips');
+      render();
+    } catch (err) {
+      renderDemoLanding(err.message);
+    }
+  });
+}
+
+/** A note under a sample result, saying what the real app needs (server sends demo_note in the demo). */
+const demoNote = (text) => (text ? `<p class="demo-note">${esc(text)}</p>` : '');
+
+const DEMO_SAMPLES = [
+  ['Find flight and schedule-change alerts', 'OAG flight schedule data (an OAG Flight Info API account)'],
+  ['Price-drop alerts on flights you booked', 'Google Flights prices through SerpApi (a SerpApi account)'],
+  ['Find cruise info, and reading forwarded emails', 'Claude (an Anthropic API account)'],
+  ['Hotel search', 'Google Places (a Google Cloud API key)'],
+  ['Alert emails and your own forwarding address', 'an email domain, plus Resend for sending'],
+];
+
+function openDemoAbout() {
+  const dlg = h(`
+    <dialog class="sheet demo-about">
+      <div class="eyebrow">Demo</div>
+      <h2>What's real here</h2>
+      <p>Everything you can click works as in the real app: trips, flights, hotels, cruises, the calendar, reports and cancellations. The trips are made up. Everyone shares this account, and it all resets every night.</p>
+      <h3>Sample answers</h3>
+      <p class="muted">These features use paid services in the real app. Here they give made-up answers:</p>
+      <ul class="demo-needs">${DEMO_SAMPLES.map(([what, needs]) => `<li><strong>${esc(what)}</strong><span>needs ${esc(needs)}</span></li>`).join('')}</ul>
+      <div class="sheet-actions"><button type="button" class="btn btn-primary" data-action="close">Got it</button></div>
+    </dialog>`).firstElementChild;
+  document.body.append(dlg);
+  dlg.querySelector('[data-action="close"]').addEventListener('click', () => dlg.close());
+  dlg.addEventListener('close', () => dlg.remove());
+  dlg.showModal();
+}
+
 // ---------- app shell ----------
-function shell(title, content) {
+function shell(content) {
   app.replaceChildren(
     h(`
     <header class="topbar">
-      <h1 class="brand"><img src="/img/header.webp" width="760" height="160" alt="${esc(title)}" /></h1>
+      <a class="brand" href="#/trips" aria-label="${BRAND}: all trips">
+        ${brandHeader()}
+      </a>
       <div class="account">
         ${themeSwitch()}
-        <span class="who">Signed in as ${esc(state.user.name)}</span>
+        <span class="who">${esc(state.user.name)}</span>
         <button class="btn btn-ghost" data-action="logout">Sign out</button>
       </div>
     </header>
+    ${state.demo ? `<div class="demo-bar" role="note"><strong>Demo</strong> Made-up trips, shared with other visitors, reset nightly. <button type="button" class="link-btn" data-action="demo-about">What's real?</button></div>` : ''}
     <main></main>`),
   );
+  app.querySelector('[data-action="demo-about"]')?.addEventListener('click', openDemoAbout);
   app.querySelector('main').append(typeof content === 'string' ? h(content) : content);
   app.querySelector('[data-action="logout"]').addEventListener('click', logout);
   app.querySelector('[data-action="theme"]').addEventListener('click', toggleTheme);
@@ -354,7 +429,7 @@ function itemRow(item) {
     <li>
       <button class="item" data-item="${item.id}">
         <span class="item-main">
-          <span class="item-type">${star}${TYPE_LABEL[item.type]}</span>
+          <span class="item-type">${typeIcon(item.type, 17)}${TYPE_LABEL[item.type]}${star ? ` ${star}` : ''}</span>
           ${shown.join('')}
         </span>
         <span class="pill ${s.cls}"><span aria-hidden="true">${s.icon}</span> ${s.label}</span>
@@ -372,6 +447,15 @@ function setTripOpen(id, open) {
 }
 
 const TYPE_ICON = { cruise: '🚢', airfare: '✈️', hotel: '🏨', rental_car: '🚗' };
+// Line icons for the chips and lists (they take the colour of the text around them).
+const TYPE_PATH = {
+  cruise: 'M20 21c-1.39 0-2.78-.47-4-1.32-2.44 1.71-5.56 1.71-8 0C6.78 20.53 5.39 21 4 21H2v2h2c1.38 0 2.74-.35 4-.99 2.52 1.29 5.48 1.29 8 0 1.26.65 2.62.99 4 .99h2v-2h-2zM3.95 19H4c1.6 0 3.02-.88 4-2 .98 1.12 2.4 2 4 2s3.02-.88 4-2c.98 1.12 2.4 2 4 2h.05l1.89-6.68c.08-.26.06-.54-.06-.78s-.34-.42-.6-.5L20 10.62V6c0-1.1-.9-2-2-2h-3V1H9v3H6c-1.1 0-2 .9-2 2v4.62l-1.29.42c-.26.08-.48.26-.6.5s-.15.52-.06.78L3.95 19zM6 6h12v3.97L12 8 6 9.97V6z',
+  airfare: 'M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z',
+  hotel: 'M7 13c1.66 0 3-1.34 3-3S8.66 7 7 7s-3 1.34-3 3 1.34 3 3 3zm12-6h-8v7H3V5H1v15h2v-3h18v3h2v-9c0-2.21-1.79-4-4-4z',
+  rental_car: 'M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z',
+};
+const typeIcon = (type, size = 16) =>
+  `<svg class="ti ti-${type}" viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><path fill="currentColor" d="${TYPE_PATH[type]}"/></svg>`;
 
 // ---------- flight bookings (flights sharing a confirmation #) ----------
 const CABIN_LABEL = { economy: 'Economy', premium_economy: 'Premium Economy', front: 'First / Business' };
@@ -396,7 +480,7 @@ function tripThumb(trip, cls = 'trip-photo') {
   if (trip.photo_v) {
     return `<img class="${cls}" src="/api/trips/${trip.id}/photo?v=${encodeURIComponent(trip.photo_v)}" alt="" width="44" height="44" loading="lazy" decoding="async" />`;
   }
-  return `<span class="${cls} ph" aria-hidden="true">${trip.is_cruise ? '🚢' : '✈️'}</span>`;
+  return `<span class="${cls} ph${trip.is_cruise ? ' sea' : ''}" aria-hidden="true">${typeIcon(trip.is_cruise ? 'cruise' : 'airfare', cls === 'trip-photo' ? 24 : 16)}</span>`;
 }
 
 function statusChips(trip) {
@@ -405,10 +489,20 @@ function statusChips(trip) {
       const s = STATUS[i.status];
       const star = hasPriority(i) ? '<span class="star">★</span>' : '';
       return `<span class="chip ${s.cls}" title="${TYPE_LABEL[i.type]}: ${s.label}">` +
-        `<span aria-hidden="true">${TYPE_ICON[i.type]}</span><span class="sr">${TYPE_LABEL[i.type]}:</span> ${s.icon}${star}` +
+        `${typeIcon(i.type, 15)}<span class="sr">${TYPE_LABEL[i.type]}:</span><span class="chip-mark" aria-hidden="true">${s.icon}</span>${star}` +
         `<span class="sr"> ${s.label}</span></span>`;
     })
     .join('');
+}
+
+/** The tear-off stub on the right of a trip's boarding pass: date, countdown, what's left. */
+function tripStub(trip, open) {
+  const top = trip.start_date
+    ? `<span class="stub-mo">${esc(parseDate(trip.start_date).toLocaleDateString('en-US', { month: 'short' }))}</span>` +
+      `<span class="stub-day">${parseDate(trip.start_date).getDate()}</span>`
+    : '<span class="stub-mo">Date</span><span class="stub-day tbd">TBD</span>';
+  const count = open ? `<span class="stub-count todo">${open} to book</span>` : '<span class="stub-count done">All set</span>';
+  return `${top}${count}`;
 }
 
 function tripCard(trip, { past = false } = {}) {
@@ -419,12 +513,11 @@ function tripCard(trip, { past = false } = {}) {
   const details = [];
   if (trip.start_date) {
     const days = daysUntil(trip.start_date);
-    const timing = past ? '' : days <= 0 ? ' · under way' : ` · ${relDays(days)}`;
+    const timing = past ? '' : days <= 0 ? ' · <strong>under way</strong>' : ` · <strong>${relDays(days)}</strong>`;
     when = `<div class="trip-date">${esc(fmtRange(trip.start_date, trip.end_date))}${timing}</div>`;
+    if (trip.end_date) details.push(nights(trip.start_date, trip.end_date));
     if (!trip.end_date) {
       when += `<button class="link-btn undated" data-edit="${trip.id}" data-focus="end">No end date yet. Add one?</button>`;
-    } else {
-      details.push(nights(trip.start_date, trip.end_date));
     }
   } else {
     when = `<button class="link-btn undated" data-edit="${trip.id}" data-focus="date">No dates yet. Add them?</button>`;
@@ -432,41 +525,38 @@ function tripCard(trip, { past = false } = {}) {
   const sails = sailingsOf(trip);
   if (sails.length > 1) details.push(`${sails.length} sailings`);
   else if (sails[0]?.from_place) details.push(`Departs from ${esc(sails[0].from_place)}`);
-  const summary = open
-    ? `<span class="count todo">${open} to book</span>`
-    : `<span class="count done">All set</span>`;
-  const cruiseTag = (trip.is_cruise ? '<span class="tag cruise"><span aria-hidden="true">🚢</span> Cruise</span>' : '') +
+  const cruiseTag = (trip.is_cruise ? `<span class="tag cruise">${typeIcon('cruise', 12)} Cruise</span>` : '') +
     (flightAlerts(trip).length ? ' <span class="tag fc-tag"><span aria-hidden="true">⚠</span> Flight change</span>' : '') +
     (priceDrops(trip).length ? ' <span class="tag pd-tag"><span aria-hidden="true">💲</span> Price drop</span>' : '');
   const bodyId = `trip-body-${trip.id}`;
   return `
     <article class="trip ${cls}${past ? ' past' : ''}${expanded ? ' open' : ''}" data-trip="${trip.id}">
-      <div class="trip-head" data-toggle="${trip.id}">
-        ${tripThumb(trip)}
-        <div class="trip-title">
+      <div class="pass-main">
+        <div class="trip-head" data-toggle="${trip.id}">
+          ${tripThumb(trip)}
           <div class="title-line">
             <h2>${esc(trip.title)} ${cruiseTag}</h2>
             <div class="chips">${statusChips(trip)}</div>
           </div>
-          ${when}
-        </div>
-        <div class="trip-side">
-          ${summary}
+          <div class="trip-when">${when}</div>
           <button class="icon-btn chevron" data-toggle="${trip.id}" aria-expanded="${expanded}" aria-controls="${bodyId}"
                   aria-label="${expanded ? 'Hide' : 'Show'} details for ${esc(trip.title)}">
             <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z"/></svg>
           </button>
         </div>
-      </div>
-      <div class="trip-body" id="${bodyId}"${expanded ? '' : ' hidden'}>
-        ${details.length ? `<div class="trip-meta">${details.filter(Boolean).join(' · ')}</div>` : ''}
-        <ul class="items">${tripItems(trip).map(itemRow).join('')}</ul>
-        <div class="trip-foot">
-          <button class="link-btn" data-edit="${trip.id}">
-            <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
-            Edit trip
-          </button>
+        <div class="trip-body" id="${bodyId}"${expanded ? '' : ' hidden'}>
+          ${details.length ? `<div class="trip-meta">${details.filter(Boolean).join(' · ')}</div>` : ''}
+          <ul class="items">${tripItems(trip).map(itemRow).join('')}</ul>
+          <div class="trip-foot">
+            <button class="link-btn" data-edit="${trip.id}">
+              <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>
+              Edit trip
+            </button>
+          </div>
         </div>
+      </div>
+      <div class="stub" data-toggle="${trip.id}">
+        ${tripStub(trip, open)}
       </div>
     </article>`;
 }
@@ -592,7 +682,7 @@ function priorityBox(trips) {
           ({ trip, item, e }) => `
         <li>
           <button class="tb-row" data-item="${item.id}">
-            <span class="tb-icon" aria-hidden="true">${TYPE_ICON[item.type]}</span>
+            <span class="tb-icon">${typeIcon(item.type, 18)}</span>
             <span class="tb-text">
               <strong>${esc(e ? entryLine(item.type, e) : `${TYPE_LABEL[item.type]} needed`)}</strong>
               <span>${TYPE_LABEL[item.type]} · ${esc(trip.title)}</span>
@@ -635,14 +725,89 @@ function inboxBlock() {
 // ---------- List / Calendar switch ----------
 const VIEW_KEY = 'ttb-view';
 function viewSwitch(current) {
-  const link = (view, href, icon, label) =>
-    `<a href="${href}" class="vs-btn${current === view ? ' on' : ''}"${current === view ? ' aria-current="page"' : ''}><span aria-hidden="true">${icon}</span> ${label}</a>`;
-  return `<nav class="view-switch" aria-label="View">${link('list', '#/trips', '☰', 'List')}${link('calendar', '#/calendar', '📅', 'Calendar')}${link('cancelled', '#/cancelled', '⊘', 'Cancelled')}${link('reports', '#/reports', '📊', 'Reports')}</nav>`;
+  const link = (view, href, path, label) =>
+    `<a href="${href}" class="vs-btn${current === view ? ' on' : ''}"${current === view ? ' aria-current="page"' : ''}>` +
+    `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg><span>${label}</span></a>`;
+  return `<nav class="view-switch" aria-label="View">${[
+    link('list', '#/trips', 'M3 13h2v-2H3v2zm0 4h2v-2H3v2zm0-8h2V7H3v2zm4 4h14v-2H7v2zm0 4h14v-2H7v2zM7 7v2h14V7H7z', 'Trips'),
+    link('calendar', '#/calendar', 'M20 3h-1V1h-2v2H7V1H5v2H4c-1.1 0-2 .9-2 2v16c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2zm0 18H4V8h16v13zM6 10h5v5H6z', 'Calendar'),
+    link('reports', '#/reports', 'M5 9.2h3V19H5zM10.6 5h2.8v14h-2.8zm5.6 8H19v6h-2.8z', 'Reports'),
+    link('cancelled', '#/cancelled', 'M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zM4 12c0-4.42 3.58-8 8-8 1.85 0 3.55.63 4.9 1.69L5.69 16.9C4.63 15.55 4 13.85 4 12zm8 8c-1.85 0-3.55-.63-4.9-1.69L18.31 7.1C19.37 8.45 20 10.15 20 12c0 4.42-3.58 8-8 8z', 'Cancelled'),
+  ].join('')}</nav>`;
+}
+
+// ---------- departures board (top of the list: the next three trips) ----------
+const BOARD_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+let boardPlayed = false; // the flap animation runs once per page load, not after every save
+
+function boardRow(trip) {
+  const open = tripItems(trip).filter((i) => i.status === 'not_booked').length;
+  const days = daysUntil(trip.start_date);
+  const when = days <= 0 ? 'NOW' : days === 1 ? '1 DAY' : `${days} DAYS`;
+  const status = days <= 0 ? 'UNDER WAY' : open ? `${open} TO BOOK` : 'ALL SET';
+  const cls = days <= 0 ? 'now' : open ? 'todo' : 'done';
+  const date = parseDate(trip.start_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }).toUpperCase();
+  const name = trip.title.toUpperCase().replace(/\s+/g, ' ').slice(0, 24);
+  const tiles = [...name].map((c) => `<span class="flap${c === ' ' ? ' sp' : ''}" data-c="${esc(c)}">${esc(c)}</span>`).join('');
+  const label = `${trip.title}, ${fmtDate(trip.start_date)}, ${days <= 0 ? 'under way' : relDays(days)}, ${open ? `${open} to book` : 'all set'}`;
+  return `
+    <li><button type="button" class="board-row" data-board-trip="${trip.id}" aria-label="${esc(label)}">
+      <span class="bd-date" aria-hidden="true">${esc(date)}</span>
+      <span class="bd-trip" aria-hidden="true">${tiles}</span>
+      <span class="bd-in" aria-hidden="true">${when}</span>
+      <span class="bd-status ${cls}" aria-hidden="true">${status}</span>
+    </button></li>`;
+}
+
+function departuresBoard(upcoming) {
+  if (!upcoming.length) return '';
+  const today = parseDate(todayStr()).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  return `
+    <section class="board" aria-label="Next trips">
+      <div class="board-head">
+        <span class="board-title"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="${TYPE_PATH.airfare}"/></svg> Departures</span>
+        <span class="board-now">${esc(today)}</span>
+      </div>
+      <ol class="board-rows">${upcoming.slice(0, 3).map(boardRow).join('')}</ol>
+    </section>`;
+}
+
+/** Letters spin through the alphabet and land one by one, like a split-flap board. */
+function playBoard() {
+  if (boardPlayed) return;
+  boardPlayed = true;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  app.querySelectorAll('.board-rows > li').forEach((li, row) => li.querySelectorAll('.flap:not(.sp)').forEach((el, i) => {
+    const final = el.dataset.c;
+    const spins = 5 + i + row * 4; // left to right, row by row
+    let n = 0;
+    el.classList.add('spin');
+    const tick = setInterval(() => {
+      n += 1;
+      if (n >= spins) {
+        clearInterval(tick);
+        el.textContent = final;
+        el.classList.remove('spin');
+        return;
+      }
+      el.textContent = BOARD_CHARS[Math.floor(Math.random() * BOARD_CHARS.length)];
+    }, 45);
+  }));
+}
+
+/** From the board: open that trip's card and bring it into view. */
+function jumpToTrip(id) {
+  const card = app.querySelector(`.trip[data-trip="${id}"]`);
+  if (!card) return;
+  if (!card.classList.contains('open')) toggleTrip(id);
+  card.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  card.classList.add('flash');
+  setTimeout(() => card.classList.remove('flash'), 1600);
 }
 
 function tripsView() {
   const { upcoming, undated, past } = groupTrips(state.trips);
-  const parts = [viewSwitch('list')];
+  const parts = [];
 
   if (!state.trips.length) {
     parts.push(`
@@ -667,7 +832,8 @@ function tripsView() {
     <button class="fab" data-action="add">
       <span aria-hidden="true">+</span> Add trip
     </button>`);
-  return `<div class="layout">${priorityBox([...upcoming, ...undated])}<div class="trips-col">${parts.join('')}</div></div>`;
+  // The board leads on phones (above the Priority List); on wide screens it heads the left column.
+  return `${viewSwitch('list')}<div class="layout"><div class="lead">${departuresBoard(upcoming)}</div>${priorityBox([...upcoming, ...undated])}<div class="trips-col">${parts.join('')}</div></div>`;
 }
 
 // ---------- calendar view ----------
@@ -763,8 +929,7 @@ function calendarView() {
     .sort((a, b) => (a.start_date < b.start_date ? -1 : a.start_date > b.start_date ? 1 : 0));
 
   const { upcoming, undated: undatedTrips } = groupTrips(state.trips);
-  return `<div class="layout">${priorityBox([...upcoming, ...undatedTrips])}<div class="trips-col">
-    ${viewSwitch('calendar')}
+  return `${viewSwitch('calendar')}<div class="layout">${priorityBox([...upcoming, ...undatedTrips])}<div class="trips-col">
     <section class="card calendar" aria-label="Calendar">
       <div class="cal-head">
         <a class="icon-btn cal-nav" href="${monthHref(prev)}" aria-label="Previous month">‹</a>
@@ -813,24 +978,29 @@ function focusPendingTrip() {
 
 async function renderTrips() {
   if (!state.trips) {
-    shell('Things to Book', '<p class="muted center">Loading trips…</p>');
+    shell('<p class="muted center">Loading trips…</p>');
     try {
       await loadTrips();
     } catch (err) {
       if (err.status === 401) return;
-      shell('Things to Book', `<div class="error">${esc(err.message)}</div><button class="btn btn-primary" data-action="retry">Try again</button>`);
+      shell(`<div class="error">${esc(err.message)}</div><button class="btn btn-primary" data-action="retry">Try again</button>`);
       app.querySelector('[data-action="retry"]').addEventListener('click', renderTrips);
       return;
     }
   }
   const isCalendar = location.hash.startsWith('#/calendar');
   localStorage.setItem(VIEW_KEY, isCalendar ? 'calendar' : 'list');
-  shell('Things to Book', isCalendar ? calendarView() : tripsView());
+  shell(isCalendar ? calendarView() : tripsView());
 
   const main = app.querySelector('main');
   main.classList.add('wide');
-  if (!isCalendar) focusPendingTrip();
+  if (!isCalendar) {
+    focusPendingTrip();
+    playBoard();
+  }
   main.addEventListener('click', (e) => {
+    const boardTrip = e.target.closest('[data-board-trip]');
+    if (boardTrip) return jumpToTrip(Number(boardTrip.dataset.boardTrip));
     const calTrip = e.target.closest('[data-cal-trip]');
     if (calTrip) return showTripInList(Number(calTrip.dataset.calTrip));
     const calDay = e.target.closest('[data-cal-day]');
@@ -879,7 +1049,7 @@ function openTripDialog(trip, { focus, startDate } = {}) {
           <div class="pp-side">
             <div class="pp-actions">
               <button type="button" class="btn btn-secondary btn-sm" data-action="photo-find">Find a photo</button>
-              <label class="btn btn-secondary btn-sm pp-upload">Upload<input type="file" accept="image/*" hidden /></label>
+              <label class="btn btn-secondary btn-sm pp-upload"${state.demo ? ' hidden' : ''}>Upload<input type="file" accept="image/*" hidden /></label>
               <button type="button" class="link-btn" data-action="photo-remove" hidden>Remove</button>
             </div>
             <div class="pp-credit"></div>
@@ -1377,6 +1547,7 @@ function openItemSheet(itemId) {
           <p>You paid ${esc(usd(a.paid))}${a.fare_class ? ` (fare class ${esc(a.fare_class)})` : ''}${a.travelers === 1 ? '' : ` for ${a.travelers} travelers`}. Google Flights now shows <strong>${esc(usd(a.now))}</strong> in ${esc(CABIN_LABEL[a.cabin] || '')}.</p>
           <p>Confirm the fare and its fare class on the airline's site before rebooking. If you rebook, update the price paid.</p>
           ${typical}
+          ${state.demo ? demoNote('Demo: a sample price drop. The real app checks Google Flights weekly through SerpApi, which needs a SerpApi account.') : ''}
           <div class="cc-actions">
             <button type="button" class="btn btn-primary btn-sm" data-booking="${esc(b.pnr)}">Update price paid</button>
             <button type="button" class="btn btn-secondary btn-sm" data-drop-dismiss="${esc(b.pnr)}">Dismiss</button>
@@ -1547,6 +1718,7 @@ function openItemSheet(itemId) {
           <button type="button" class="btn btn-secondary btn-sm" data-alert-dismiss="${e.id}">${notFound ? "I've checked, dismiss" : 'Dismiss'}</button>
         </div>
         ${notFound ? '' : '<p class="fc-note">Accept updates the times (and airports) on this flight.</p>'}
+        ${state.demo ? demoNote('Demo: a sample change. The real app checks booked flights against OAG schedules every day, which needs an OAG account.') : ''}
       </div>`;
   }
 
@@ -1810,7 +1982,7 @@ function openItemSheet(itemId) {
         searchBtn.textContent = 'Searching…';
         try {
           const params = new URLSearchParams({ q, near: field('to_place').value.trim() });
-          const { results } = await api(`/api/places/hotels?${params}`);
+          const { results, demo_note: note } = await api(`/api/places/hotels?${params}`);
           if (!results.length) {
             showBox('<p class="muted">No hotels found. Try adding the city to "Near / location", or type the details yourself.</p>');
           } else if (results.length === 1) {
@@ -1826,7 +1998,8 @@ function openItemSheet(itemId) {
                 </button>`,
                 )
                 .join('')}
-              <button type="button" class="link-btn" data-pick="none">None of these</button>`);
+              <button type="button" class="link-btn" data-pick="none">None of these</button>
+              ${demoNote(note)}`);
             box.querySelectorAll('[data-pick]').forEach((b) =>
               b.addEventListener('click', () => (b.dataset.pick === 'none' ? showBox('') : pick(results[Number(b.dataset.pick)]))),
             );
@@ -1977,7 +2150,7 @@ function openItemSheet(itemId) {
         btn.disabled = true;
         btn.textContent = 'Looking up…';
         try {
-          const res = await api('/api/flights/lookup', { method: 'POST', body: { flight_number: fn, date, airline: field('provider').value.trim() } });
+          const res = await api('/api/flights/lookup', { method: 'POST', body: { flight_number: fn, date, airline: field('provider').value.trim(), from: field('from_place').value.trim(), to: field('to_place').value.trim() } });
           const label = `${res.query.carrier} ${res.query.number}`;
           if (!res.flights.length) {
             return show(`<p class="muted">No ${esc(label)} found on ${esc(shortDate(date))}. Check the number and date. Airlines sometimes renumber or drop flights, so it's worth checking with the airline too.</p>`);
@@ -1994,7 +2167,8 @@ function openItemSheet(itemId) {
                 </div>`,
               )
               .join('')}
-            ${many ? '<button type="button" class="link-btn" data-action="flight-no">None of these</button>' : ''}`);
+            ${many ? '<button type="button" class="link-btn" data-action="flight-no">None of these</button>' : ''}
+            ${demoNote(res.demo_note)}`);
           box.querySelectorAll('[data-use]').forEach((b) => b.addEventListener('click', () => use(res, res.flights[Number(b.dataset.use)])));
           box.querySelector('[data-action="flight-no"]').addEventListener('click', () => show(''));
         } catch (err) {
@@ -2091,7 +2265,7 @@ function openItemSheet(itemId) {
         btn.textContent = 'Searching…';
         show('<p class="muted">Looking up this sailing online. This can take up to a minute.</p>');
         try {
-          const { result: r } = await api('/api/cruises/lookup', { method: 'POST', body: req });
+          const { result: r, demo_note: note } = await api('/api/cruises/lookup', { method: 'POST', body: req });
           if (!r.found) {
             show(`<p class="muted">Couldn't confirm this sailing online.${r.confidence_note ? ` ${esc(r.confidence_note)}` : ''} Check the ship and date, or type the details in.</p>`);
             return;
@@ -2110,6 +2284,7 @@ function openItemSheet(itemId) {
                 <button type="button" class="btn btn-primary btn-sm" data-action="cruise-use">Yes, use this</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-action="cruise-no">Not my sailing</button>
               </div>
+              ${demoNote(note)}
             </div>`);
           box.querySelector('[data-action="cruise-no"]').addEventListener('click', () => show(''));
           box.querySelector('[data-action="cruise-use"]').addEventListener('click', () => {
@@ -2323,13 +2498,13 @@ function cancellationCard(c) {
 }
 
 async function renderCancelled() {
-  shell('Things to Book', `${viewSwitch('cancelled')}<p class="muted center">Loading cancellations…</p>`);
+  shell(`${viewSwitch('cancelled')}<p class="muted center">Loading cancellations…</p>`);
   let list;
   try {
     list = (await api('/api/cancellations')).cancellations;
   } catch (err) {
     if (err.status === 401) return;
-    shell('Things to Book', `${viewSwitch('cancelled')}<div class="error">${esc(err.message)}</div><button class="btn btn-primary" data-action="retry">Try again</button>`);
+    shell(`${viewSwitch('cancelled')}<div class="error">${esc(err.message)}</div><button class="btn btn-primary" data-action="retry">Try again</button>`);
     app.querySelector('[data-action="retry"]').addEventListener('click', renderCancelled);
     return;
   }
@@ -2341,7 +2516,7 @@ async function renderCancelled() {
          <p><strong>No cancellations.</strong></p>
          <p class="muted">To cancel a booking, open it and tap <em>Cancel this sailing</em> (or flight, hotel, car). For a whole trip, use <em>Cancel this trip</em> in Edit trip.</p>
        </div>`;
-  shell('Things to Book', `<div class="cx-col">${viewSwitch('cancelled')}${body}</div>`);
+  shell(`<div class="cx-col">${viewSwitch('cancelled')}${body}</div>`);
   const main = app.querySelector('main');
   main.classList.add('wide');
 
@@ -2414,7 +2589,9 @@ if ('serviceWorker' in navigator) {
 (async function boot() {
   app.replaceChildren(h('<div class="loading">Loading…</div>'));
   try {
-    state.user = (await api('/api/me')).user;
+    const me = await api('/api/me');
+    state.user = me.user;
+    state.demo = !!me.demo;
   } catch {
     state.user = null;
   }

@@ -81,14 +81,17 @@ export function makeInbox({ api, esc, shell, state, viewSwitch, loadTrips, app }
 
   function draw() {
     const addr = data.address;
-    const intro = addr
+    const intro = state.demo
+      ? `<p class="ib-intro">In the real app you forward airline, hotel, rental car and cruise emails to your own address. Claude reads each one, fills in what's safe, and keeps new bookings and changes here for a tap.</p>
+         <p class="demo-note">Demo: these are sample emails, already read. Try approving one. Reading real emails needs an Anthropic API account, plus an email domain that forwards to the app.</p>`
+      : addr
       ? `<p class="ib-intro">Forward airline, hotel, rental car and cruise emails to <strong class="ib-addr">${esc(addr)}</strong> <button type="button" class="link-btn" data-copy>Copy</button></p>
          <p class="muted ib-how">Only email from your own addresses is accepted. Confirmation numbers, prices, seats and PQP are filled in on bookings already in the app. New bookings, changes and cancellations wait here for a tap.</p>`
       : `<p class="ib-intro muted">The forwarding address isn't set up yet. Emails that arrive will still show here.</p>`;
     const list = data.emails.length
       ? data.emails.map(card).join('')
       : '<div class="card empty"><p><strong>No emails yet.</strong></p><p class="muted">Forward a booking confirmation and it will show up here in a minute or two.</p></div>';
-    shell('Things to Book', `<div class="ib-col">${viewSwitch('inbox')}<h2 class="ib-h">📥 Email inbox</h2>${intro}${list}</div>`);
+    shell(`<div class="ib-col">${viewSwitch('inbox')}<h2 class="ib-h">📥 Email inbox</h2>${intro}${list}</div>`);
     app.querySelector('main').classList.add('wide');
   }
 
@@ -157,12 +160,12 @@ export function makeInbox({ api, esc, shell, state, viewSwitch, loadTrips, app }
       wire();
       wired = true;
     }
-    shell('Things to Book', `<div class="ib-col">${viewSwitch('inbox')}<p class="muted center">Loading the inbox…</p></div>`);
+    shell(`<div class="ib-col">${viewSwitch('inbox')}<p class="muted center">Loading the inbox…</p></div>`);
     try {
       await refresh();
     } catch (err) {
       if (err.status === 401) return;
-      shell('Things to Book', `<div class="ib-col">${viewSwitch('inbox')}<div class="error">${esc(err.message)}</div></div>`);
+      shell(`<div class="ib-col">${viewSwitch('inbox')}<div class="error">${esc(err.message)}</div></div>`);
     }
   };
 }

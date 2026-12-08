@@ -519,9 +519,8 @@ export function makeReports({ api, esc, shell, state, viewSwitch, loadTrips, app
     const years = yearsAvailable(d);
     if (year !== 'all' && !years.includes(year)) year = years[years.length - 1];
     const chip = (v, label) => `<button type="button" class="rp-chip${year === v ? ' on' : ''}" data-year="${v}" aria-pressed="${year === v}">${label}</button>`;
-    const partial = year === '2026' ? '<p class="rp-note">2026 is partial: tracking started late in the year.</p>' : '';
+    const partial = year === '2026' && !state.demo ? '<p class="rp-note">2026 is partial: tracking started late in the year.</p>' : '';
     shell(
-      'Things to Book',
       `<div class="rp-col">
         ${viewSwitch('reports')}
         <div class="rp-head">
@@ -581,13 +580,13 @@ export function makeReports({ api, esc, shell, state, viewSwitch, loadTrips, app
   }
 
   return async function renderReports() {
-    shell('Things to Book', `<div class="rp-col">${viewSwitch('reports')}<p class="muted center">Loading reports…</p></div>`);
+    shell(`<div class="rp-col">${viewSwitch('reports')}<p class="muted center">Loading reports…</p></div>`);
     try {
       const [ex] = await Promise.all([api('/api/reports/extras'), loadTrips()]);
       extras = ex;
     } catch (err) {
       if (err.status === 401) return;
-      shell('Things to Book', `<div class="rp-col">${viewSwitch('reports')}<div class="error">${esc(err.message)}</div></div>`);
+      shell(`<div class="rp-col">${viewSwitch('reports')}<div class="error">${esc(err.message)}</div></div>`);
       return;
     }
     if (location.hash !== '#/reports') return;

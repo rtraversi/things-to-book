@@ -13,6 +13,7 @@ import { reportExtras, saveStatusTarget } from './reports.js';
 import { exportCruiseTrips } from './export.js';
 import { receiveEmail, listInbox, applyInbox, replanInbox, dismissInbox, retryInbox, retryStuckInbox } from './inbox.js';
 import { cancelTrip, cancelEntry, listCancellations, updateCancellation, deleteCancellation } from './cancellations.js';
+import { isDemo, demoRoute, ensureDemo, seedDemo } from './demo.js';
 
 const LOCKOUT_WINDOW = 15 * 60 * 1000;
 const LOCKOUT_MAX = 10;
@@ -31,6 +32,10 @@ export default {
 
   // Forwarded receipts (Cloudflare Email Routing -> this Worker): see src/inbox.js.
   async email(message, env) {
+    if (isDemo(env)) {
+      message.setReject('The demo does not take email.');
+      return;
+    }
     try {
       await receiveEmail(message, env);
     } catch (err) {
@@ -40,6 +45,11 @@ export default {
 
   // Daily cron (wrangler.jsonc triggers): flight schedule changes, booking price drops, stuck inbox emails.
   async scheduled(event, env, ctx) {
+    // The demo has no paid lookups to run: its daily job puts the sample trips back (src/demo.js).
+    if (isDemo(env)) {
+      ctx.waitUntil(seedDemo(env).catch((err) => console.error('demo reset failed', err)));
+      return;
+    }
     ctx.waitUntil(
       (async () => {
         for (const run of [runFlightChecks, runPriceChecks, retryStuckInbox]) {
@@ -65,7 +75,19 @@ async function handleApi(request, env, url) {
   }
 
   // --- Public routes ---
-  if (path === '/api/login' && method === 'POST') return login(request, env);
+  if (path === '/api/login' && method === 'POST') {
+    if (isDemo(env)) return json({ error: 'This is the demo: use Try the demo to look around.' }, 403);
+    return login(request, env);
+  }
+  // Demo only: everyone signs in to the same sample account (src/demo.js).
+  if (path === '/api/demo/start' && method === 'POST') {
+    if (!isDemo(env)) return json({ error: 'Not found.' }, 404);
+    const user = await ensureDemo(env);
+    const current = await getSession(request, env);
+    if (current?.user.id === user.id) return json({ user, demo: true });
+    const token = await createSession(env, user.id);
+    return json({ user, demo: true }, 200, { 'Set-Cookie': sessionCookie(token) });
+  }
   // Server-to-server, bearer token (EXPORT_TOKEN), not a session. Closed unless EXPORT_TOKEN is set.
   if (path === '/api/export/cruise-trips' && method === 'GET') return reply(await exportCruiseTrips(request, env));
   if (path === '/api/logout' && method === 'POST') {
@@ -75,7 +97,7 @@ async function handleApi(request, env, url) {
 
   // --- Everything below needs a session ---
   const session = await getSession(request, env);
-  if (!session) return json({ error: 'Not signed in.' }, 401);
+  if (!session) return json({ error: 'Not signed in.', ...(isDemo(env) ? { demo: true } : {}) }, 401);
 
   const res = await route(request, env, method, path, session.user);
   if (session.setCookie) res.headers.append('Set-Cookie', session.setCookie);
@@ -83,7 +105,13 @@ async function handleApi(request, env, url) {
 }
 
 async function route(request, env, method, path, user) {
-  if (path === '/api/me' && method === 'GET') return json({ user });
+  if (path === '/api/me' && method === 'GET') return json({ user, ...(isDemo(env) ? { demo: true } : {}) });
+
+  // Demo: canned answers instead of the paid lookups, and no photo uploads.
+  if (isDemo(env)) {
+    const canned = await demoRoute(request, env, method, path, user);
+    if (canned) return reply(canned);
+  }
 
   if (path === '/api/trips') {
     if (method === 'GET') return json(await listTrips(env));

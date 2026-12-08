@@ -229,7 +229,7 @@ const toNum = (v) => {
   return String(v ?? '').trim() !== '' && Number.isFinite(n) ? n : null;
 };
 /** Turns the flat reading into the shape the planner uses: numbers or null, and hotel/car/cruise or null. */
-function tidyRead(r) {
+export function tidyRead(r) {
   const p = r.price || {};
   const price = { total: toNum(p.total), per_person: toNum(p.per_person), currency: up(p.currency) || 'USD', paid_with: p.paid_with || 'unknown', points: toNum(p.points), is_final: p.is_final !== false };
   const s = r.stay || {};
@@ -763,14 +763,15 @@ async function runOps(env, plan, keys, user) {
 }
 
 /** Reads one saved email, plans it, applies the automatic changes, and tells the sender. */
-export async function processInbox(env, id, { pdfs = [], user = null, tripId = null } = {}) {
+/** extracted: a reading already made (the demo's sample emails), instead of asking Claude. */
+export async function processInbox(env, id, { pdfs = [], user = null, tripId = null, extracted = null } = {}) {
   const row = await env.DB.prepare('SELECT * FROM inbox WHERE id = ?').bind(id).first();
   if (!row) return null;
   const sender = user || (row.user_id && (await env.DB.prepare('SELECT id, name, email FROM users WHERE id = ?').bind(row.user_id).first()));
   if (!sender) return null;
   let ex;
   try {
-    ex = await readEmail(env, row.body || '', pdfs);
+    ex = extracted || (await readEmail(env, row.body || '', pdfs));
   } catch (err) {
     console.error('inbox: reading failed', id, err);
     const note = err instanceof Anthropic.APIError ? 'The email reader is not responding right now. Try again later.' : String(err.message || err).slice(0, 300);

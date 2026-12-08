@@ -2,14 +2,14 @@
 // Everything is network-first, so a deploy shows up on the next load. A copy of each good GET
 // response is kept and served when the network fails or takes too long. Writes (POST/PUT/DELETE) are never
 // touched. The app deletes the data cache on sign-out (DATA_CACHE in app.js must match).
-const SHELL_CACHE = 'ttb-shell-v3';
+const SHELL_CACHE = 'ttb-shell-v5';
 const DATA_CACHE = 'ttb-data';
 const NETWORK_WAIT_MS = 3000;
 // After one request times out, the next ones (app.js, then the trip data...) don't each wait again:
 // they use the saved copy at once for a while. Any good network answer ends this.
 const SLOW_MS = 30000;
 let slowUntil = 0;
-const SHELL = ['/', '/app.css', '/app.js', '/cruise-data.js', '/reports.js', '/inbox.js', '/img/header.webp', '/icons/icon-192.png'];
+const SHELL = ['/', '/app.css', '/app.js', '/cruise-data.js', '/reports.js', '/inbox.js', '/brand.js', '/icons/icon-192.png', '/fonts/big-shoulders-display-latin-800-normal.woff2', '/fonts/figtree-latin-wght-normal.woff2', '/fonts/dm-mono-latin-500-normal.woff2'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL_CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
