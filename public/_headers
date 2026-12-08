@@ -1,0 +1,12 @@
+# Security headers for everything Cloudflare serves from public/ (pages, scripts, images).
+# Responses from the Worker (/api/*) don't get these: src/worker.js adds its own.
+#
+# CSP: scripts and styles only from this site (style attributes allowed; the templates use a few).
+# Images also from Wikipedia (photo search results) and blob: (the upload preview).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://upload.wikimedia.org https://thumb.wikimedia.org; font-src 'self'; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()

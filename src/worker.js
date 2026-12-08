@@ -15,6 +15,20 @@ import { receiveEmail, listInbox, applyInbox, replanInbox, dismissInbox, retryIn
 import { cancelTrip, cancelEntry, listCancellations, updateCancellation, deleteCancellation } from './cancellations.js';
 import { isDemo, demoRoute, ensureDemo, seedDemo } from './demo.js';
 
+// Pages and files get their security headers from public/_headers; that file doesn't reach Worker
+// responses, so /api/* gets them here. API answers are JSON or a trip photo, never a page.
+const API_SECURITY_HEADERS = {
+  'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+function withSecurityHeaders(res) {
+  const out = new Response(res.body, res);
+  for (const [k, v] of Object.entries(API_SECURITY_HEADERS)) out.headers.set(k, v);
+  return out;
+}
+
 const LOCKOUT_WINDOW = 15 * 60 * 1000;
 const LOCKOUT_MAX = 10;
 
@@ -22,12 +36,14 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request);
+    let res;
     try {
-      return await handleApi(request, env, url);
+      res = await handleApi(request, env, url);
     } catch (err) {
       console.error(err);
-      return json({ error: 'Something went wrong on the server.' }, 500);
+      res = json({ error: 'Something went wrong on the server.' }, 500);
     }
+    return withSecurityHeaders(res);
   },
 
   // Forwarded receipts (Cloudflare Email Routing -> this Worker): see src/inbox.js.

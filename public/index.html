@@ -10,15 +10,8 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
-    <script>
-      // Saved choice from the header switch, else light. Runs before paint so there's no flash.
-      (function () {
-        var t = null;
-        try { t = localStorage.getItem('ttb-theme'); } catch (e) {}
-        if (t !== 'dark') t = 'light';
-        document.documentElement.dataset.theme = t;
-      })();
-    </script>
+    <!-- Sets light/dark before paint (a file, not inline, so the CSP in _headers can forbid inline scripts). -->
+    <script src="/theme.js"></script>
     <link rel="stylesheet" href="/app.css" />
     <script type="module" src="/app.js"></script>
   </head>
