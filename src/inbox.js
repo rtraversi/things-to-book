@@ -15,7 +15,7 @@ import { saveBooking } from './bookings.js';
 import { cancelEntry } from './cancellations.js';
 import { sendEmail, escHtml, appUrl } from './email.js';
 
-const MODEL = 'claude-opus-5-5';
+const MODEL = 'claude-opus-5-6';
 const MAX_RAW = 20 * 1024 * 1024; // bigger emails are bounced
 const MAX_TEXT = 400_000; // characters of email text read and kept
 const MAX_PDF_BYTES = 12 * 1024 * 1024; // PDF attachments sent to Claude, in all
@@ -276,7 +276,10 @@ async function readEmail(env, body, pdfs) {
   });
   if (response.stop_reason === 'refusal') throw new Error('The email could not be read.');
   if (response.stop_reason === 'max_tokens') throw new Error('The email was too long to read in one go.');
-  const out = response.content.find((b) => b.type === 'text')?.text;
+  // Opus 5.6 can stop without matching the schema; what came back is then unusable.
+  if (response.stop_reason === 'schema_enforcement_failed') throw new Error('The email could not be read completely. Try again.');
+  // After a refusal fallback, the answer is the last text block (earlier ones can hold a cut-off attempt).
+  const out = response.content.filter((b) => b.type === 'text').at(-1)?.text;
   if (!out) throw new Error('Nothing came back from reading the email.');
   return tidyRead(JSON.parse(out));
 }

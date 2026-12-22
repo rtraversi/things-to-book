@@ -4,7 +4,7 @@
 // Secret: ANTHROPIC_API_KEY (wrangler secret put ANTHROPIC_API_KEY; ANTHROPIC_API_KEY=... in .env for local dev).
 import Anthropic from '@anthropic-ai/sdk';
 
-const MODEL = 'claude-opus-5-5';
+const MODEL = 'claude-opus-5-6';
 
 // Claude hands its findings to this tool; strict: true guarantees the input matches the schema.
 const REPORT_TOOL = {
